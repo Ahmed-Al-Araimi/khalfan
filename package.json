@@ -1,7 +1,7 @@
 {
   "name": "khalfan",
   "productName": "Khalfan",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "Khalfan, an Omani pixel boy who lives on your Windows desktop",
   "main": "main.js",
   "private": true,
@@ -17,7 +17,12 @@
   },
   "dependencies": {
     "koffi": "3.3.3",
-    "electron-updater": "6.8.11"
+    "electron-updater": "6.8.11",
+    "sharp": "0.34.5",
+    "pdf-lib": "1.17.1",
+    "yazl": "3.3.1",
+    "yauzl": "3.4.0",
+    "marked": "15.0.12"
   },
   "devDependencies": {
     "electron": "40.9.3",
@@ -34,12 +39,21 @@
       "icons.js",
       "rage-shot.js",
       "updater.js",
+      "news.json",
       "khalfan.ico",
       "khalfan.png",
+      "handoff.js",
+      "handoff-preload.js",
+      "actions/**",
       "app/**",
       "playroom/**",
       "package.json",
-      "LICENSE.md"
+      "LICENSE.md",
+      "!node_modules/pdf-lib/{dist,es,src,ts3.4}/**"
+    ],
+    "asarUnpack": [
+      "**/node_modules/sharp/**/*",
+      "**/node_modules/@img/**/*"
     ],
     "npmRebuild": false,
     "win": {
@@ -59,7 +73,8 @@
       "runAfterFinish": true,
       "shortcutName": "Khalfan",
       "artifactName": "Khalfan-Setup.${ext}",
-      "deleteAppDataOnUninstall": false
+      "deleteAppDataOnUninstall": false,
+      "include": "build/installer.nsh"
     },
     "publish": [
       {

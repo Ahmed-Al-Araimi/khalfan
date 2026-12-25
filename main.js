@@ -12,17 +12,19 @@
 const { app, BrowserWindow, screen, ipcMain, Tray, Menu, nativeImage, globalShortcut } = require('electron');
 const path = require('path');
 const fs = require('fs');
-const { execFile } = require('child_process');
 
 app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');   // never throttled as "hidden"
+app.commandLine.appendSwitch('enable-precise-memory-info');                       // (the meter's memory reading, KHALFAN_PERF=1)
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');      // his little sounds without a click first
 
 const REVIEW = (() => { const i = process.argv.indexOf('--review'); return i > 0 ? (process.argv[i + 1] || 'all') : null; })();
 if (REVIEW && /film/.test(REVIEW)) app.commandLine.appendSwitch('force-device-scale-factor', '1.5');   // films at his screen's 150%
-if (!REVIEW && !app.requestSingleInstanceLock()) { app.quit(); }
+const SECOND = !REVIEW && !app.requestSingleInstanceLock();                       // he runs already: that one is told (second-instance), this one only goes
+if (SECOND) app.quit();
 
 // ---------------------------------------------------------------- his log (userData\khalfan.log): starts, hides, shows, quits, errors
 const LOG_FILE = path.join(app.getPath('userData'), 'khalfan.log');
+const KNOWN = fs.existsSync(LOG_FILE);                               // (he has been on this PC before)
 function log(...a) {
   const line = `${new Date().toISOString()} ${a.map((x) => (typeof x === 'string' ? x : JSON.stringify(x))).join(' ')}\n`;
   if (REVIEW) { process.stdout.write(line); return; }
@@ -44,10 +46,19 @@ try { ICONS = require('./icons'); } catch (e) { log('icon bindings failed:', e.m
 const SETTINGS_FILE = () => path.join(app.getPath('userData'), 'settings.json');
 const settings = { size: 'medium', sound: true, mischief: true, visible: true };
 function loadSettings() {
-  try { Object.assign(settings, JSON.parse(fs.readFileSync(SETTINGS_FILE(), 'utf8'))); } catch (e) { /* first run */ }
+  let s = null;
+  try { s = JSON.parse(fs.readFileSync(SETTINGS_FILE(), 'utf8').replace(/^\uFEFF/, '')); } catch (e) { /* first run, or not readable: as new */ }
+  if (!s || typeof s !== 'object' || Array.isArray(s)) return;
+  Object.assign(settings, s);
+  // a value that makes no sense counts as none (with a size he does not know there was nothing of him to draw)
+  if (!['small', 'medium', 'large'].includes(settings.size)) settings.size = 'medium';
+  for (const k of ['sound', 'mischief', 'visible']) if (typeof settings[k] !== 'boolean') settings[k] = true;
+  if (settings.rageBurnStyle != null && !BURN_LOOKS.some(([k]) => k === settings.rageBurnStyle)) delete settings.rageBurnStyle;
 }
+// (written beside it and put in its place whole: a full disk or a power cut never leaves half a file, or an empty one)
 function saveSettings() {
-  try { fs.mkdirSync(path.dirname(SETTINGS_FILE()), { recursive: true }); fs.writeFileSync(SETTINGS_FILE(), JSON.stringify(settings, null, 2)); } catch (e) { /* ignore */ }
+  const f = SETTINGS_FILE();
+  try { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f + '.new', JSON.stringify(settings, null, 2)); fs.renameSync(f + '.new', f); } catch (e) { log('settings not saved:', e.message); }
 }
 
 // ---------------------------------------------------------------- the window
@@ -90,7 +101,9 @@ function createWindow() {
     webPreferences: { preload: path.join(__dirname, 'preload.js'), backgroundThrottling: false, contextIsolation: true, nodeIntegration: false },
   });
   win.setAlwaysOnTop(true, 'screen-saver');
-  win.setIgnoreMouseEvents(true, { forward: true });
+  // (never { forward: true }: that puts a hook on every mouse move of the whole PC and holds the cursor up whenever this
+  // process is busy; the page is told where the cursor is by tick() anyway)
+  win.setIgnoreMouseEvents(true);
   win.loadFile(path.join(__dirname, 'app', 'index.html'));
   win.once('ready-to-show', () => {
     const fs0 = fullScreenApp();
@@ -98,7 +111,9 @@ function createWindow() {
     if (settings.visible && !fs0) showWin(); else { busyHidden = !!settings.visible && fs0; win.webContents.send('visible', false); }
   });
   myHwnd = hwndOf(win);
-  win.on('closed', () => { log('window closed'); win = null; });
+  // his window was asked to close (a tool that ends or restarts him, politely): he quits. The hand-off's own window stays
+  // open otherwise, and with it an app without him in it, that a new start only finds and leaves
+  win.on('closed', () => { log('window closed'); win = null; app.quit(); });
   win.on('unresponsive', () => { log('page unresponsive'); setInteractive(false); });
   win.on('responsive', () => log('page responsive again'));
   win.webContents.on('render-process-gone', (e, d) => {
@@ -119,33 +134,38 @@ function fullScreenApp() {
   try {
     if (W32.busy()) return true;                                    // a Direct3D exclusive game, or presentation mode
     const fg = W32.foreground();
-    if (!fg || !fg.rect || fg.iconic || fg.hwnd === myHwnd || SHELL.has(fg.cls) || fg.caption) return false;
+    // (asked for by hand, he stays over that window until another one is in front: the shell and his own windows are not one)
+    if (showAnywayFor && fg && fg.hwnd !== showAnywayFor && !SHELL.has(fg.cls) && fg.proc !== path.basename(process.execPath).toLowerCase()) showAnywayFor = 0;
+    if (!fg || !fg.rect || fg.iconic || fg.hwnd === myHwnd || SHELL.has(fg.cls) || fg.caption || fg.framed) return false;
     if (fg.hwnd === showAnywayFor) return false;
     const r = toDip(fg.rect);
     return r.x <= 1 && r.y <= 1 && r.x + r.w >= area.w - 1 && r.y + r.h >= area.h;
   } catch (e) { return false; }
 }
 
-let hitBox = null;                                                  // his box on screen (DIP), sent with every change
+let hitBox = null, boxAt = -1e9;                                    // his box on screen (DIP), sent with every change and ten times a second while he has the mouse; and when it came
 function setInteractive(on) {
   if (!win || on === interactive) return;
   interactive = on;
-  win.setIgnoreMouseEvents(!on, { forward: true });
+  win.setIgnoreMouseEvents(!on);
 }
 // the safety net: the window takes the mouse only around him. If the page ever stalls with it on, main turns it off
 // as soon as the cursor is away from him and no button is held, so your clicks always get through.
 function guardClicks(pt) {
   if (!interactive) return;
   if (W32 && (W32.leftDown() || W32.rightDown())) return;
-  const b = hitBox, m = 40;
+  // (a little room round him, he may have moved on since; none when his page has gone quiet: it is not going to let go itself)
+  const b = hitBox, m = performance.now() - boxAt < 300 ? 40 : 2;
   const x = pt.x - area.x, y = pt.y - area.y;
   if (!b || x < b.x - m || x > b.x + b.w + m || y < b.y - m || y > b.y + b.h + m) setInteractive(false);
 }
 
 // ---------------------------------------------------------------- what he can see
+// Physical pixels to DIP on his screen, exactly: the main screen starts at pixel (0, 0). (Electron's own conversion
+// rounds to whole DIP: at 150 % a ledge was up to a pixel off, and a window dragged slowly went in uneven steps.)
 function toDip(r) {
-  const d = screen.screenToDipRect(null, { x: r.left, y: r.top, width: r.right - r.left, height: r.bottom - r.top });
-  return { x: d.x - area.x, y: d.y - area.y, w: d.width, h: d.height };
+  const s = area.scale || 1;
+  return { x: r.left / s, y: r.top / s, w: (r.right - r.left) / s, h: (r.bottom - r.top) / s };
 }
 function subtract(segs, a, b) {
   const out = [];
@@ -158,13 +178,15 @@ function subtract(segs, a, b) {
 }
 const isFav = () => false;                                     // (no window is special)
 
-// the desktop's icons (the files on the desktop), read every 2 s: they hardly ever move
-const iconCache = { t: 0, list: null, n: -1 };
+// the desktop's icons (the files on the desktop), read every 2 s while any of the desktop shows, every 10 s when windows
+// cover it all: they hardly ever move, and reading them takes 6 ms (never in the middle of a drag, where it would show)
+const iconCache = { t: 0, list: null, n: -1, open: true };
 function desktopIcons() {
   const now = Date.now();
-  if (now - iconCache.t > 2000) {
+  if (now - iconCache.t > (iconCache.open ? 2000 : 10000) && !(iconCache.list && performance.now() - look.movedAt < 400)) {
     iconCache.t = now;
-    try { iconCache.list = ICONS ? ICONS.listIcons() : null; } catch (e) { iconCache.list = null; }
+    // (undefined: Explorer was too busy to say. They are where they were, or he would fall off the one he stands on)
+    try { const l = ICONS ? ICONS.listIcons() : null; if (l !== undefined) iconCache.list = l; } catch (e) { iconCache.list = null; }
     const n = iconCache.list ? iconCache.list.length : -1;
     if (n !== iconCache.n) { iconCache.n = n; log('desktop icons', n, iconCache.list ? '' : '(unreadable)'); }
   }
@@ -174,20 +196,25 @@ const overlaps = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h
 
 // the top edges he can stand on (their visible parts), plus every window as a rect (for the occlusion of what he does)
 function world() {
+  const at = stamp();
   const W = area.w, H = area.h;
   const work = area.work;
   const floorY = Math.min(H, work.y + work.height - area.y);
   const taskbar = floorY < H - 2 ? { x: work.x - area.x, y: floorY, w: work.width, h: H - floorY } : null;
+  // one that hides itself takes nothing off the work area: where it is while it is out (its buttons stay yours to click)
+  const tb = !taskbar && W32 ? W32.taskbarRect() : null, tr = tb && toDip(tb);
+  const barOut = tr && tr.y < H - 4 && tr.y + tr.h > 4 && tr.x < W - 4 && tr.x + tr.w > 4 ? tr : null;
   const ledges = [], rects = [], icons = [];
   let fg = null;
   if (W32) {
     const skip = new Set([myHwnd]);
     let ws = [];
     try { ws = W32.listWindows(skip); } catch (e) { ws = []; }
+    look.learn(ws);
     const occ = [];
     for (const w of ws) {
       const r = toDip(w.rect);
-      if (r.x >= W || r.x + r.w <= 0 || r.y >= H || r.y + r.h <= 0) continue;   // not on this screen
+      if (r.x >= W - 1 || r.x + r.w <= 1 || r.y >= H - 1 || r.y + r.h <= 1) continue;   // not on this screen (one on the next monitor starts within a pixel of it)
       const fav = isFav(w);
       rects.push({ hwnd: w.hwnd, x: r.x, y: r.y, w: r.w, h: r.h, fav, max: w.max, ledge: !!w.ledge, z: rects.length,
         cls: w.cls, normal: !!w.title && (!!w.ledge || !!w.max) });     // (normal: an app's own window, one his rage may strike)   // (ledge: a real window, so also a room to drop him into)
@@ -211,40 +238,88 @@ function world() {
         const both = { x: Math.min(r.x, l.x), y: r.y, w: Math.max(r.x + r.w, l.x + l.w) - Math.min(r.x, l.x), h: l.y + l.h - r.y };
         icons.push({ i: ic.i, name: ic.name.slice(0, 40), x: r.x, y: r.y, w: r.w, h: r.h, yb: l.y + l.h, open: !rects.some((q) => overlaps(q, both)) });
       }
+      iconCache.open = icons.some((ic) => ic.open);
     }
   }
   return {
-    W, H, floorY, taskbar, ledges, rects, icons, fg, scale: area.scale,
+    W, H, floorY, taskbar, barOut, ledges, rects, icons, fg, scale: area.scale, at,
     idle: W32 ? W32.idleMs() : 0,
     busy: false,
     hour: new Date().getHours(),
   };
 }
 
-// The cursor, the buttons, and the rect of the window under his feet (so he rides it smoothly): 60 a second while
-// something is going on (he moves, he is on a window, he has the mouse), 30 when he is just standing about; and
-// nothing is sent when nothing changed.
-let paceFast = true, lastSent = '';
+// ---------------------------------------------------------------- the light look: the cursor, and every window on the move
+// A full look at the desktop (world()) costs a millisecond or two; asking the windows it found "are you still there, and
+// where?" costs a hundredth. So that is asked every tick: a window that moves is sent to his page at once, with the
+// moment it was read (he sits on it, lands on it and jumps at it where it really is), and any change brings a full look
+// forward. When nothing changes, a full look four times a second (twice when you are away from the PC) finds the rest.
+const stamp = () => performance.timeOrigin + performance.now();
+const look = {
+  known: new Map(),                                                   // hwnd -> its plain rect at the last tick, and when it last moved
+  hwnds: new Set(), front: 0, movedAt: -1e9, worldAt: -1e9, due: true, sent: '',
+  q: new Int32Array(4),
+  learn(ws) {                                                         // from a full look: the windows there are
+    const now = performance.now(), next = new Map();
+    this.hwnds = new Set();
+    for (const w of ws) {
+      if (w.ledge || w.max) this.hwnds.add(w.hwnd);                   // (apps' own windows: his paper menu and little tool windows may stay over him)
+      const k = this.known.get(w.hwnd);
+      if (k) { k.max = w.max; next.set(w.hwnd, k); continue; }
+      if (W32.peek(w.hwnd, this.q)) next.set(w.hwnd, { r: Array.from(this.q), at: -1e9, max: w.max });
+    }
+    this.known = next; this.worldAt = now; this.due = false;
+  },
+  // the windows that moved in the last 0.3 s (a stop is news too), or are gone
+  moving(now) {
+    const mv = [], q = this.q;
+    for (const [hwnd, k] of this.known) {
+      const st = W32.peek(hwnd, q);
+      if (!st) { mv.push({ hwnd, gone: true }); this.known.delete(hwnd); this.due = true; continue; }
+      if (q[0] !== k.r[0] || q[1] !== k.r[1] || q[2] !== k.r[2] || q[3] !== k.r[3] || (st === 2) !== k.max) {
+        k.r = Array.from(q); k.at = now; k.max = st === 2;
+        this.movedAt = now; this.due = true;
+      }
+      if (now - k.at > 300) continue;
+      const f = W32.windowRect(hwnd);                                 // (its visible frame: the plain rect has an unseen border)
+      if (f) mv.push(Object.assign({ hwnd, max: k.max }, toDip(f)));
+    }
+    const front = W32.frontWindow();
+    if (front !== this.front) { this.front = front; this.due = true; }
+    return mv.length ? mv : null;
+  },
+};
+// The cursor, the buttons and the windows on the move, to his page; nothing is sent when nothing changed.
+let paceFast = true, lastSent = '', lastTickAt = -1e9, cursorAt = -1e9, cursorWas = '', lastPt = null;
 function tick() {
   if (!win || win.isDestroyed() || !win.isVisible()) return;
-  const pt = screen.getCursorScreenPoint();
+  const now = performance.now(), at = stamp();
+  lastTickAt = now;
+  const c = W32 ? W32.cursor() : null, s = area.scale || 1;
+  // (a locked screen or a permission prompt tells nobody where the cursor is: it is where it was)
+  const pt = c ? { x: c.x / s + area.x, y: c.y / s + area.y } : W32 && lastPt || screen.getCursorScreenPoint();
+  lastPt = pt;
   guardClicks(pt);
-  let tr = null;
-  if (tracked && W32) {
-    const r = W32.windowRect(tracked);
-    tr = r ? Object.assign({ hwnd: tracked }, toDip(r)) : { hwnd: tracked, gone: true };
-  }
-  const d = { mx: pt.x - area.x, my: pt.y - area.y, ld: W32 ? W32.leftDown() : false, rd: W32 ? W32.rightDown() : false, tr };
+  if (cursorWas !== pt.x + ',' + pt.y) { cursorWas = pt.x + ',' + pt.y; cursorAt = now; }   // (his window hears of the mouse only from here: quick while it moves)
+  let mv = null;
+  if (W32) { try { mv = look.moving(now); } catch (e) { mv = null; } }
+  const d = { mx: pt.x - area.x, my: pt.y - area.y, ld: W32 ? W32.leftDown() : null, rd: W32 ? W32.rightDown() : false, at, mv };
   // the user pressed the button somewhere else and is dragging: his window lets go of the mouse at once
   if (interactive && d.ld && !pageDrag) { const b = hitBox; if (!b || d.mx < b.x || d.mx > b.x + b.w || d.my < b.y || d.my > b.y + b.h) setInteractive(false); }
-  const key = tr ? '' : `${d.mx},${d.my},${d.ld},${d.rd}`;               // (while riding a window every tick counts)
+  const key = mv ? '' : `${d.mx},${d.my},${d.ld},${d.rd}`;               // (while a window moves every tick counts)
   if (key && key === lastSent) return;
   lastSent = key;
   win.webContents.send('tick', d);
 }
+// Windows' timers come in steps of 15.6 ms: 16 ms asked is 31 ms got (measured: 30 on average), so 60 a second is asked as 8
 function tickLoop() {
-  tick();
-  setTimeout(tickLoop, paceFast || tracked || interactive ? 16 : 33);
+  const now = performance.now(), hidden = !win || win.isDestroyed() || !win.isVisible();
+  try {
+    if (now - lastTickAt > 7) tick();
+    const idle = W32 && !hidden ? W32.idleMs() : 0;
+    if ((look.due && !hidden && now - look.worldAt > 45) || now - look.worldAt > (idle > 20000 ? 500 : 250)) { look.worldAt = now; worldTick(); }
+  } catch (e) { log('tick failed', e && e.stack || String(e)); }
+  setTimeout(tickLoop, hidden ? 100 : paceFast || tracked || interactive || now - look.movedAt < 1000 || now - cursorAt < 400 ? 8 : 24);
 }
 function worldTick() {
   if (!win || win.isDestroyed()) return;
@@ -256,18 +331,25 @@ function worldTick() {
     if (settings.visible) { log('show: full-screen app gone'); showWin(); win.webContents.send('event', { type: 'hello' }); }
   }
   if (!win.isVisible()) return;                                       // hidden: nothing else to look at
-  win.moveTop();                                                      // above the taskbar, even after it was clicked
-  coverScreen();                                                      // (cheap when already right)
   const wd = world();
   wd.busy = busy;
+  // above the taskbar, even after it was clicked, and above your windows: only when one of them really is over him
+  // (raising him four times a second shuffled every menu and tooltip on the screen)
+  if (W32 && W32.overMe(myHwnd, look.hwnds)) win.moveTop();
+  coverScreen();                                                      // (cheap when already right)
+  // nothing changed since the last look: only the time and the idle clock go over
+  const key = JSON.stringify([wd.W, wd.H, wd.floorY, wd.barOut, wd.ledges, wd.rects, wd.icons, wd.fg, busy]);
+  if (key === look.sent) { win.webContents.send('world', { same: true, idle: wd.idle, hour: wd.hour }); return; }
+  look.sent = key;
   win.webContents.send('world', wd);
 }
 // hidden, the page stops drawing altogether (its frame loop would otherwise keep running: background throttling is off)
 function hideWin() { if (!win) return; win.hide(); setInteractive(false); win.webContents.send('visible', false); }
-function showWin() { if (!win) return; win.webContents.send('world', world()); win.webContents.send('visible', true); win.showInactive(); coverScreen(); }
+function showWin() { if (!win) return; look.sent = ''; win.webContents.send('world', world()); win.webContents.send('visible', true); win.showInactive(); coverScreen(); }
 
 // ---------------------------------------------------------------- show / hide
 function fgName() { try { const f = W32 && W32.foreground(); return f ? f.proc : ''; } catch (e) { return ''; } }
+let byeTimer = 0;
 function toggle(force, why = 'toggle') {
   if (!win) return;
   const show = force != null ? force : !(settings.visible && win.isVisible());
@@ -275,13 +357,14 @@ function toggle(force, why = 'toggle') {
   if (show) {
     settings.visible = true; hiding = false; saveSettings();
     // asked for by name: he shows even over a full-screen app (until that app is no longer in front)
-    if (busyHidden) { try { showAnywayFor = W32.foreground().hwnd; } catch (e) { showAnywayFor = 0; } busyHidden = false; }
+    if (busyHidden || fullScreenApp()) { try { showAnywayFor = W32.foreground().hwnd; } catch (e) { showAnywayFor = 0; } busyHidden = false; }
     showWin(); win.webContents.send('event', { type: 'hello' });
   } else if (!hiding) {
     settings.visible = false; saveSettings();
     hiding = true;
     win.webContents.send('event', { type: 'bye' });                  // he waves first; the page says when he is gone
-    setTimeout(() => { if (hiding && win) { hideWin(); hiding = false; } }, 2200);
+    clearTimeout(byeTimer);
+    byeTimer = setTimeout(() => { if (hiding && win) { hideWin(); hiding = false; } }, 2200);
   }
   buildMenu();
 }
@@ -290,9 +373,11 @@ function toggle(force, why = 'toggle') {
 const sendEv = (ev) => { if (win && settings.visible) win.webContents.send('event', ev); };
 // the looks of his window burn (app/burn-fx.js), for the tray
 const BURN_LOOKS = [['fire', 'Real fire'], ['shatter', 'Glass shatter'], ['dust', 'Dust'], ['pixel', 'Pixel fire']];
+let UPDATES = null;                                                 // (updater.js)
 function buildMenu() {
   const size = (s, label) => ({ label, type: 'radio', checked: settings.size === s, click: () => { log('size', s); settings.size = s; saveSettings(); push(); } });
-  const loginOn = app.getLoginItemSettings({ args: app.isPackaged ? [] : [app.getAppPath()] }).openAtLogin;
+  const login = app.getLoginItemSettings({ args: app.isPackaged ? [] : [app.getAppPath()] });
+  const loginOn = login.openAtLogin && login.executableWillLaunchAtLogin;   // (switched off in the Task Manager, his entry is still there but does nothing)
   const menu = Menu.buildFromTemplate([
     { label: settings.visible ? 'Hide Khalfan' : 'Show Khalfan', accelerator: 'Ctrl+Alt+K', click: () => toggle() },
     { label: 'Call him over', enabled: settings.visible, click: () => win && win.webContents.send('event', { type: 'call' }) },
@@ -310,6 +395,7 @@ function buildMenu() {
       buildMenu();
     } },
     { type: 'separator' },
+    ...(UPDATES && UPDATES.label() ? [{ label: UPDATES.label(), enabled: ['idle', 'ready'].includes(UPDATES.state.phase), click: () => (UPDATES.state.phase === 'ready' ? UPDATES.now() : UPDATES.check(true)) }] : []),
     { label: 'Quit', click: () => { log('quit from the tray'); app.isQuitting = true; app.quit(); } },
   ]);
   if (tray) tray.setContextMenu(menu);
@@ -318,26 +404,13 @@ function buildMenu() {
 function push() { if (win) win.webContents.send('settings', settings); buildMenu(); }
 
 // ---------------------------------------------------------------- events from outside (renders)
-// a render finishing (ffmpeg gone for a while after running a while) makes him cheer
-let ffSince = 0, ffGoneSince = 0;
-function watchRenders() {
-  execFile('tasklist', ['/FI', 'IMAGENAME eq ffmpeg.exe', '/FO', 'CSV', '/NH'], { windowsHide: true }, (err, out) => {
-    if (err) return;
-    const n = (out.match(/ffmpeg\.exe/gi) || []).length;
-    const now = Date.now();
-    if (n > 0) { if (!ffSince) ffSince = now; ffGoneSince = 0; return; }
-    if (ffSince && !ffGoneSince) ffGoneSince = now;
-    if (ffSince && ffGoneSince && now - ffGoneSince > 15000) {
-      if (ffGoneSince - ffSince > 60000 && win) win.webContents.send('event', { type: 'render-done' });
-      ffSince = 0; ffGoneSince = 0;
-    }
-  });
-}
 
 // ---------------------------------------------------------------- IPC
 let pageDrag = false;                                               // the page holds him with the mouse right now
-ipcMain.on('interactive', (e, on, box, dragging) => { hitBox = box || null; pageDrag = !!dragging; setInteractive(!!on); });
+// (hidden, never: a last word from the page on its way as he went would leave his window taking the mouse when he comes back)
+ipcMain.on('interactive', (e, on, box, dragging) => { hitBox = box || null; boxAt = performance.now(); pageDrag = !!dragging; setInteractive(!!on && !!win && win.isVisible()); });
 ipcMain.on('track', (e, hwnd) => { tracked = Number(hwnd) || 0; });
+ipcMain.on('beat', () => { if (performance.now() - lastTickAt > 2) tick(); });   // his page, just before a frame while he rides something: a fresh reading
 ipcMain.on('pace', (e, fast) => { paceFast = !!fast; });
 ipcMain.on('menu', () => { const m = buildMenu(); if (win) m.popup({ window: win }); });
 
@@ -365,6 +438,8 @@ ipcMain.on('rage-burn', (e, hwnd) => {
   let ok = false;
   try { ok = W32.minimizeQuiet(Number(hwnd)); } catch (err) { ok = false; }
   log('rage: burned a window away (minimized, not closed):', ok);
+  // one that will not go (it runs as administrator, or hangs): he is told, and leaves it alone (he struck it again and again)
+  setTimeout(() => { if (win && !win.isDestroyed() && W32.peek(Number(hwnd), new Int32Array(4))) win.webContents.send('rage', { type: 'stays', hwnd }); }, 400);
 });
 ipcMain.on('gone', () => { if (hiding && win) { hideWin(); hiding = false; } });
 ipcMain.on('tray-icon', (e, url) => {
@@ -374,7 +449,8 @@ ipcMain.on('tray-icon', (e, url) => {
   } catch (err) { /* keep the old one */ }
 });
 ipcMain.handle('settings', () => settings);
-ipcMain.handle('first-world', () => world());
+// (off: started, or started over, out of sight; its 'visible' message went out before the page was there to hear it)
+ipcMain.handle('first-world', () => Object.assign(world(), { off: !settings.visible || busyHidden }));
 
 // review mode: the page draws its scenario and hands back PNG sheets
 ipcMain.on('review-sheet', (e, name, url) => {
@@ -400,6 +476,7 @@ ipcMain.on('log', (e, ...a) => log('[pet]', ...a));
 
 // ---------------------------------------------------------------- start
 app.whenReady().then(() => {
+  if (SECOND) return;                                                 // (quitting takes a moment: no second window, tray icon or hotkey in the meantime)
   loadSettings();
   if (REVIEW) {
     placeWindow();
@@ -416,19 +493,33 @@ app.whenReady().then(() => {
   // nothing may open inside his window (a file dropped on him, a link): he is not a browser
   win.webContents.on('will-navigate', (e) => e.preventDefault());
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  // files handed to him: the menu out of him and his file tools (handoff.js, actions/)
+  try {
+    HANDOFF = require('./handoff');
+    HANDOFF.init({ win, log, show: () => toggle(true, 'files sent to him') });
+    const sent = HANDOFF.filesFromArgv(process.argv);                 // started by Explorer's Send to, with files
+    if (sent.length) win.webContents.once('dom-ready', () => setTimeout(() => HANDOFF.openWith(sent), 3000));
+  } catch (e) { HANDOFF = null; log('handoff failed:', e && (e.code || e.message)); }
   tray = new Tray(nativeImage.createFromPath(path.join(__dirname, 'khalfan.ico')));
   tray.setToolTip('Khalfan');
   tray.on('click', () => toggle(undefined, 'tray click'));
+  // his updates: not while he is held, or a job, a menu or a card is going on; the tray says when one is ready
+  const updater = require('./updater');
+  UPDATES = updater({ log, tray: () => tray, quitting: () => { app.isQuitting = true; }, changed: () => buildMenu(),
+    busy: () => pageDrag || (!!HANDOFF && (HANDOFF.busy() || HANDOFF._state.view !== 'closed')) });
+  updater.whatsNew({ settings, save: saveSettings, known: KNOWN, log, visible: () => !!win && win.isVisible(), show: (title, lines) => !!HANDOFF && HANDOFF.news(title, lines) });
   buildMenu();
-  require('./updater')({ log, tray: () => tray, quitting: () => { app.isQuitting = true; } });
   if (!globalShortcut.register('Control+Alt+K', () => toggle(undefined, 'Ctrl+Alt+K'))) log('Ctrl+Alt+K is taken by another app');
-  tickLoop();
-  setInterval(worldTick, 250);
-  setInterval(watchRenders, 10000);
+  tickLoop();                                                          // (the cursor, the windows on the move, and the full look when it is due)
   screen.on('display-metrics-changed', placeWindow);
   screen.on('display-added', placeWindow);
   screen.on('display-removed', placeWindow);
 });
-app.on('second-instance', () => toggle(true, 'started again (shortcut)'));
+let HANDOFF = null;
+app.on('second-instance', (e, argv) => {
+  const files = HANDOFF ? HANDOFF.filesFromArgv(argv) : [];
+  if (files.length) HANDOFF.openWith(files);                          // Explorer's Send to: he takes the files
+  else toggle(true, 'started again (shortcut)');
+});
 app.on('window-all-closed', () => { log('all windows closed: quitting'); app.quit(); });
 app.on('will-quit', () => { if (!REVIEW) log('quit'); globalShortcut.unregisterAll(); });

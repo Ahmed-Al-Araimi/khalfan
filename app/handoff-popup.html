@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; media-src 'self' data: blob:">
+<title></title>
+<link rel="stylesheet" href="handoff-popup.css">
+<link rel="stylesheet" href="handoff-paper.css">
+</head>
+<body>
+<div id="root" class="theme-dark tail-bottom">
+  <div id="wrap" class="wrap">
+    <div id="card" class="card">
+      <div id="pages" class="pages"></div>
+      <div id="crumple" class="crumple"></div>
+    </div>
+    <div id="tail" class="tail"></div>
+  </div>
+</div>
+<!-- the pen: a little wobble so lines look drawn by hand -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <filter id="hand" x="-10%" y="-10%" width="120%" height="120%">
+    <feTurbulence type="fractalNoise" baseFrequency="0.06" numOctaves="2" seed="5" result="n"/>
+    <feDisplacementMap in="SourceGraphic" in2="n" scale="1.4" xChannelSelector="R" yChannelSelector="G"/>
+  </filter>
+</svg>
+<!-- the tools' icons -->
+<script src="drop-icons.js"></script>
+<script src="handoff-popup.js"></script>
+</body>
+</html>

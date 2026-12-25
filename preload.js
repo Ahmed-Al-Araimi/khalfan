@@ -2,6 +2,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('desk', {
+  perf: process.env.KHALFAN_PERF === '1',                              // the page writes how smooth he runs into his log, every 10 s
   onTick: (fn) => ipcRenderer.on('tick', (e, d) => fn(d)),
   onWorld: (fn) => ipcRenderer.on('world', (e, d) => fn(d)),
   onEvent: (fn) => ipcRenderer.on('event', (e, d) => fn(d)),
@@ -12,6 +13,7 @@ contextBridge.exposeInMainWorld('desk', {
   interactive: (on, box, dragging) => ipcRenderer.send('interactive', on, box, dragging),
   track: (hwnd) => ipcRenderer.send('track', hwnd || 0),
   pace: (fast) => ipcRenderer.send('pace', !!fast),
+  beat: () => ipcRenderer.send('beat'),                                // riding something: a fresh reading of it, please
   menu: () => ipcRenderer.send('menu'),
   gone: () => ipcRenderer.send('gone'),
   trayIcon: (url) => ipcRenderer.send('tray-icon', url),
@@ -25,3 +27,12 @@ contextBridge.exposeInMainWorld('desk', {
   log: (...a) => ipcRenderer.send('log', ...a),
 });
 
+// files handed to him (handoff.js): the dropped file's path, the menu, and his part in it
+contextBridge.exposeInMainWorld('handoff', {
+  pathFor: (file) => { try { return require('electron').webUtils.getPathForFile(file); } catch (e) { return ''; } },
+  open: (paths, anchor) => ipcRenderer.send('ho-open', paths, anchor),
+  anchor: (a) => ipcRenderer.send('ho-anchor', a),
+  on: (fn) => ipcRenderer.on('handoff', (e, d) => fn(d)),
+  log: (...a) => ipcRenderer.send('ho-log', ...a),
+  dragInfo: () => ipcRenderer.send('ho-drag-info'),                     // what is being dragged (main looks at the selection it came from)
+});

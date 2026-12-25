@@ -30,6 +30,9 @@ const GetClassNameW = user32.func('int __stdcall GetClassNameW(intptr_t hwnd, _O
 const GetWindowTextW = user32.func('int __stdcall GetWindowTextW(intptr_t hwnd, _Out_ uint16_t *buf, int max)');
 const GetWindowThreadProcessId = user32.func('uint __stdcall GetWindowThreadProcessId(intptr_t hwnd, _Out_ uint *pid)');
 const GetForegroundWindow = user32.func('intptr_t __stdcall GetForegroundWindow()');
+const GetWindow = user32.func('intptr_t __stdcall GetWindow(intptr_t hwnd, uint cmd)');
+const RectInto = user32.func('bool __stdcall GetWindowRect(intptr_t hwnd, _Out_ int32_t *rect)');      // (into a kept array: ten times cheaper than a fresh object)
+const CursorInto = user32.func('bool __stdcall GetCursorPos(_Out_ int32_t *pt)');
 const GetAncestor = user32.func('intptr_t __stdcall GetAncestor(intptr_t hwnd, uint flags)');
 const GetAsyncKeyState = user32.func('short __stdcall GetAsyncKeyState(int vk)');
 const GetSystemMetrics = user32.func('int __stdcall GetSystemMetrics(int index)');
@@ -54,6 +57,7 @@ const SKIP_CLASS = new Set([
   'Windows.UI.Core.CoreWindow', 'XamlExplorerHostIslandWindow', 'Shell_InputSwitchTopLevelWindow', 'tooltips_class32',
   'MultitaskingViewFrame', 'ForegroundStaging', 'ApplicationManager_ImmersiveShellWindow', 'EdgeUiInputTopWndClass',
   'Internet Explorer_Hidden', 'SysShadow', 'IME', 'MSCTFIME UI', 'Xaml_WindowedPopupClass',
+  'Windows.Internal.Shell.TabProxyWindow',                            // (one unseen window for every browser tab: hundreds of them)
 ]);
 
 const buf16 = new Uint16Array(512);
@@ -94,22 +98,30 @@ function cloaked(h) {
  * skipHwnds: his own windows. Returns [{hwnd, rect(px), cls, title, proc, max, ledge}] where ledge says whether its
  * top edge could hold him (the others still hide what is below them). */
 let out = [], skipNow = new Set();
-// one callback, registered once (it runs four times a second)
+const quad = new Int32Array(4);
+const dull = new Set();                                               // windows of the classes above, remembered a while so they are not asked again and again
+let dullT = 0, taskbar = 0;
+// one callback, registered once (it runs for each of the hundreds of windows a PC has, nearly all of them hidden)
 const enumCb = koffi.register((h) => { visit(h); return true; }, koffi.pointer(EnumProc));
+const WS_VISIBLE = 0x10000000, WS_MINIMIZE = 0x20000000, WS_MAXIMIZE = 0x01000000, WS_THICKFRAME = 0x00040000;
 function listWindows(skipHwnds) {
   out = []; skipNow = skipHwnds;
+  if (Date.now() - dullT > 20000) { dullT = Date.now(); dull.clear(); }
   EnumWindows(enumCb, 0);
   return out;
 }
 function visit(h) {
   try {
-    if (skipNow.has(h) || !IsWindowVisible(h) || IsIconic(h) || cloaked(h)) return;
-    const style = GetWindowLongW(h, GWL_STYLE) >>> 0, ex = GetWindowLongW(h, GWL_EXSTYLE) >>> 0;
-    if (style & WS_CHILD) return;
+    // (one call answers visible, minimised and child for the hidden ones; asking the compositor costs most, so it is last)
+    const style = GetWindowLongW(h, GWL_STYLE) >>> 0;
+    if (!(style & WS_VISIBLE) || (style & (WS_CHILD | WS_MINIMIZE)) || dull.has(h) || skipNow.has(h)) return;
+    if (!RectInto(h, quad) || quad[2] - quad[0] < 40 || quad[3] - quad[1] < 40) return;
+    const cls = className(h);
+    if (SKIP_CLASS.has(cls)) { dull.add(h); if (cls === 'Shell_TrayWnd') taskbar = h; return; }
+    const ex = GetWindowLongW(h, GWL_EXSTYLE) >>> 0;
+    if (cloaked(h)) return;
     const r = frameRect(h);
     if (!r || r.right - r.left < 40 || r.bottom - r.top < 40) return;
-    const cls = className(h);
-    if (SKIP_CLASS.has(cls)) return;
     const tool = (ex & WS_EX_TOOLWINDOW) && !(ex & WS_EX_APPWINDOW);
     const ghost = (ex & WS_EX_TRANSPARENT) || ((ex & WS_EX_NOACTIVATE) && !(ex & WS_EX_APPWINDOW));
     if (ghost) return;                                             // click-through overlays (and other pets) hide nothing
@@ -118,6 +130,34 @@ function visit(h) {
     const ledge = !tool && !max && t.length > 0;
     out.push({ hwnd: h, rect: r, cls, title: t, proc: procName(h), max, ledge, caption: !!(style & WS_CAPTION) });
   } catch (e) { /* a window that went away mid-walk */ }
+}
+
+/* The light look, for many times a second: is this window still there, and where? Its plain rect goes into q (an
+ * Int32Array: left, top, right, bottom). 0: gone, hidden or minimised; 2: maximised; 1: a window like any other. */
+function peek(h, q) {
+  const style = GetWindowLongW(h, GWL_STYLE) >>> 0;
+  if (!(style & WS_VISIBLE) || (style & WS_MINIMIZE) || !RectInto(h, q)) return 0;
+  return style & WS_MAXIMIZE ? 2 : 1;
+}
+// the taskbar's own place (main.js asks when it takes nothing off the work area: one that hides itself)
+function taskbarRect() {
+  if (!taskbar || !(GetWindowLongW(taskbar, GWL_STYLE) & WS_VISIBLE) || !RectInto(taskbar, quad)) return null;
+  return { left: quad[0], top: quad[1], right: quad[2], bottom: quad[3] };
+}
+const frontWindow = () => { const h = GetForegroundWindow(); return h ? GetAncestor(h, 2) || h : 0; };
+const pt2 = new Int32Array(2);
+// the cursor in physical pixels (Electron's own answer is rounded to whole DIP, which is up to a pixel off at 150 %)
+function cursor() { return CursorInto(pt2) ? { x: pt2[0], y: pt2[1] } : null; }
+// is anything he should be in front of (the taskbar, one of these windows) above his own window? Menus, tooltips, the
+// Start menu and his own paper menu are not: they stay over him, and are left alone
+function overMe(mine, others) {
+  let h = mine;
+  for (let i = 0; i < 3000; i++) {
+    h = GetWindow(h, 3);                                             // GW_HWNDPREV: the next one up
+    if (!h) return false;
+    if ((h === taskbar || others.has(h)) && (GetWindowLongW(h, GWL_STYLE) & WS_VISIBLE)) return true;
+  }
+  return false;
 }
 
 function windowRect(h) {
@@ -131,7 +171,9 @@ function foreground() {
   const root = GetAncestor(h, 2);                                  // GA_ROOT
   if (root) h = root;
   const style = GetWindowLongW(h, GWL_STYLE) >>> 0;
-  return { hwnd: h, cls: className(h), title: title(h), proc: procName(h), rect: frameRect(h), caption: !!(style & WS_CAPTION), iconic: IsIconic(h) };
+  // (framed: maximised, with its frame still on: apps that draw their own title bar have no caption, and with a taskbar that
+  // hides itself they fill the screen. Truly full-screen, a window has put its frame away)
+  return { hwnd: h, cls: className(h), title: title(h), proc: procName(h), rect: frameRect(h), caption: !!(style & WS_CAPTION), framed: !!(style & WS_MAXIMIZE) && !!(style & WS_THICKFRAME), iconic: IsIconic(h) };
 }
 
 // the physical left button, whichever way round the buttons are set (looked up every few seconds)
@@ -186,7 +228,7 @@ function minimizeQuiet(h) {
   return !!ok;
 }
 
-module.exports = { listWindows, windowRect, foreground, leftDown, rightDown, idleMs, busy, placeOwn, minimizeQuiet };
+module.exports = { listWindows, windowRect, peek, taskbarRect, frontWindow, cursor, overMe, foreground, leftDown, rightDown, idleMs, busy, placeOwn, minimizeQuiet };
 
 if (require.main === module) {
   const t0 = Date.now();

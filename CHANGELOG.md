@@ -1,5 +1,29 @@
 # Changelog
 
+## 1.3.0 (2026-12-24)
+
+- **Khalfan is useful now.** Drop a file on him (or pick files in Explorer, right-click, **Send to**, **Khalfan**):
+  he catches it in his kumma, and a letter pops out asking what you want him to do with it.
+  - **Zip** it (one zip, or one per item) and **unzip** .zip files.
+  - **Make a PDF**: photos into one PDF, PDFs merged into one, or a text, Markdown or web page as a PDF.
+  - **Photos**: make a smaller copy, turn it into JPG, PNG or WebP, resize to 1920 or 1080 px, make it square for
+    Instagram, or take out the location data.
+  - **Rename** it, **copy its path**, **show it in its folder**, **open** it, or move it to the **Recycle Bin**.
+  - Or just type what you want: "zip", "pdf", "shrink", "rename beach day".
+- Your file is safe: everything he makes is a new file next to the original, and he never overwrites anything.
+  Rename and the Recycle Bin only happen when you pick them, and the bin asks once more.
+- All of it happens on your PC. Your files are never uploaded anywhere.
+- **He moves much better.** His feet stay where he puts them, he leans into a run and brakes with his heels, bends for a
+  landing, swings with real weight when you pick him up, and no longer jumps from one pose to the next. He sticks to a
+  window while you drag it, climbs up a window's side, and has a few new little habits of his own.
+- **Updates tell you what is new.** After an update he shows you a small paper note once. To look for one yourself:
+  tray icon, **Look for updates**. He never restarts in the middle of a job.
+- He is lighter on your PC: he slows down when he sleeps and stops drawing when he is hidden.
+- Fixed: he could fail to appear when the internet was slow to answer; clicks near him could be lost for a moment when
+  the PC was busy; he could stay "held" after the screen locked; he stayed small after a change of screen scale; and he
+  gets out of the way properly with a taskbar that hides itself.
+- Web pages in your browser can no longer send him anything. Only programs on your own PC can.
+
 ## 1.2.0 (2026-11-05)
 
 - A calmer Khalfan: he walks, climbs, hangs, naps, rides his cloud and gets angry. More tricks arrive in later

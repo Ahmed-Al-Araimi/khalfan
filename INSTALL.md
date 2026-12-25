@@ -17,7 +17,7 @@ Start-Process "$env:LOCALAPPDATA\Programs\khalfan\Khalfan.exe"
 ```
 
 The installer needs no admin rights. It installs Khalfan for this user only (in
-`%LOCALAPPDATA%\Programs\khalfan`) and adds **Khalfan** to the Start menu and the desktop. A silent install (`/S`)
+`%LOCALAPPDATA%\Programs\khalfan`) and adds **Khalfan** to the Start menu, the desktop and Explorer's **Send to** menu. A silent install (`/S`)
 does not start him, so the last line does.
 
 If Windows shows "Windows protected your PC" when the user runs it by hand, they click **More info**, then
@@ -45,4 +45,9 @@ Start-Process "$env:LOCALAPPDATA\Programs\khalfan\Uninstall Khalfan.exe" -Argume
 
 He walks on the taskbar and on top of windows, follows the mouse, and can be picked up and thrown. When he is
 angered into his power-up, he "burns" one open window: it is **minimized, never closed**. The tray's "Rage burns a
-window" switches that off. He never clicks, types, moves the mouse, or touches files.
+window" switches that off. He never clicks, types or moves the mouse.
+
+Files: only when the user hands him one (drops it on him, or Explorer's Send to, Khalfan) and picks a tool. His
+tools: zip, unzip (.zip), make or merge PDFs, shrink or convert photos, rename, copy path, show, open, move to the
+Recycle Bin. Results are new files next to the original and nothing is overwritten; rename and the Recycle Bin
+are the only tools that change the original, and only when picked. Everything runs on the PC, offline.

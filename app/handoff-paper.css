@@ -1,0 +1,254 @@
+/* The paper look: a crumpled sheet that opens up out of Khalfan, everything on it written in ink.
+ * Only applies under .look-paper (the glass look in handoff-popup.css stays as it was). */
+.look-paper {
+  --ink: #1e2c52; --ink2: #5d5a52; --ink3: #8f887a; --red: #b3261e; --wash: rgba(255, 213, 79, .32);
+  --hand: "Segoe Print", "Ink Free", "Comic Sans MS", "Aldhabi", "Amiri", cursive;
+  --pen: "Ink Free", "Segoe Print", "Aldhabi", "Amiri", cursive;
+  --sep: rgba(30, 44, 82, .18); --hover: transparent; --press: transparent; --field: transparent;
+  color: var(--ink);
+}
+.look-paper body, .look-paper { font-family: var(--hand); }
+.look-paper .tail { display: none; }
+/* the crumpled look: its outline is a clip-path, so the shadow is a filter that follows it */
+.look-crumple #wrap, .look-paper.view-status #wrap { filter: drop-shadow(0 12px 16px rgba(70, 45, 15, .32)) drop-shadow(0 2px 3px rgba(70, 45, 15, .25)); }
+.look-paper.open #wrap, .look-paper.closing #wrap, .look-paper.sucked #wrap { animation: none; }
+
+/* the sheet */
+.look-paper .card {
+  border-radius: 3px; background: #f6efdd url("paper/sheet.png") center / cover no-repeat;
+  box-shadow: none; overflow: hidden; transition: height .34s var(--ios), clip-path .5s;
+}
+/* the folded look: smooth paper with the creases it was folded on (a gate fold: two doors and one fold across) */
+.look-fold .card { background-image: url("paper/smooth.png"); border-radius: 2px;
+  box-shadow: 0 14px 30px rgba(70, 45, 15, .3), 0 2px 5px rgba(70, 45, 15, .22); }
+.look-fold.view-status .card { box-shadow: none; }
+.look-fold .card::before { content: ""; position: absolute; inset: 0; pointer-events: none;   /* under the ink, as on real paper */
+  background:
+    linear-gradient(90deg, transparent calc(25% - 1px), rgba(110, 80, 40, .11) calc(25% - .5px), rgba(255, 252, 242, .5) calc(25% + .5px), transparent calc(25% + 1.5px)),
+    linear-gradient(90deg, transparent calc(75% - 1px), rgba(110, 80, 40, .11) calc(75% - .5px), rgba(255, 252, 242, .5) calc(75% + .5px), transparent calc(75% + 1.5px)),
+    linear-gradient(180deg, transparent calc(33.33% - 1px), rgba(110, 80, 40, .1) calc(33.33% - .5px), rgba(255, 252, 242, .45) calc(33.33% + .5px), transparent calc(33.33% + 1.5px)),
+    linear-gradient(180deg, transparent calc(66.67% - 1px), rgba(110, 80, 40, .1) calc(66.67% - .5px), rgba(255, 252, 242, .45) calc(66.67% + .5px), transparent calc(66.67% + 1.5px)),
+    linear-gradient(90deg, transparent calc(50% - 1px), rgba(110, 80, 40, .09) calc(50% - .5px), rgba(255, 252, 242, .4) calc(50% + .5px), transparent calc(50% + 1.5px)) 0 33.33% / 100% 33.34% no-repeat,
+    linear-gradient(90deg, rgba(90, 60, 25, .045), transparent 25%, rgba(255, 250, 235, .05) 25%, transparent 50%, rgba(90, 60, 25, .035) 50%, transparent 75%, rgba(90, 60, 25, .045) 75%, transparent); }
+.look-fold.view-status .card::before { display: none; }
+
+/* the fold: the same sheet as panels that turn on their creases (only while it opens and closes).
+   A letter: doors folded in, top and bottom thirds folded over the middle, folded once more in half, sealed with wax. */
+.fold { position: absolute; pointer-events: none; perspective: 1000px; perspective-origin: 50% 70%; display: none; z-index: 2; }
+.fold.on { display: block; }
+.fold .sheet3d { position: absolute; inset: 0; transform-style: preserve-3d; transform-origin: 50% 50%; }
+.fold .row, .fold .pane, .fold .packet { position: absolute; transform-style: preserve-3d; }
+.fold .pane { background: #f6efdd url("paper/smooth.png") no-repeat; backface-visibility: hidden; will-change: transform; }
+.fold .pane .bk { position: absolute; inset: 0; background: #e9dfc6 url("paper/back.png") center / cover no-repeat; backface-visibility: hidden; transform: rotateY(180deg); }
+.fold .pane.backside { background: #e9dfc6 url("paper/back.png") center / cover no-repeat; }
+.fold .pane .sh { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(60, 40, 15, .55), rgba(60, 40, 15, .15)); opacity: 0; }
+.fold .ground { position: absolute; left: 18%; right: 18%; bottom: -14px; height: 26px; border-radius: 50%; background: radial-gradient(closest-side, rgba(60, 40, 15, .38), transparent); filter: blur(5px); opacity: 0; }
+/* his wax seal: red wax, his face pressed into it */
+.fold .seal { position: absolute; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 47% 53% 49% 51% / 52% 46% 54% 48%; z-index: 3;
+  background: radial-gradient(circle at 36% 30%, #e0524a, #a3191a 55%, #6d0d0f); transform: translateZ(3px);
+  box-shadow: 0 2px 3px rgba(60, 10, 10, .45), inset 0 1px 2px rgba(255, 190, 170, .5), inset 0 -2px 3px rgba(60, 0, 0, .5); }
+.fold .seal::before { content: ""; position: absolute; inset: 5px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px rgba(80, 0, 0, .45), 0 0 0 1px rgba(255, 170, 150, .25); }
+.fold .seal img { position: absolute; left: 7px; top: 7px; width: 32px; height: 32px; image-rendering: pixelated;
+  filter: grayscale(1) contrast(1.6) brightness(.62); mix-blend-mode: multiply; opacity: .78; }
+.fold .crumb { position: absolute; width: 5px; height: 5px; margin: -2.5px; border-radius: 50%; background: #a3191a; transform: translateZ(4px); }
+.fold .spark { position: absolute; width: 4px; height: 4px; margin: -2px; border-radius: 50%; background: #fff6c8; box-shadow: 0 0 6px 2px rgba(255, 220, 120, .9); transform: translateZ(4px); }
+/* his sticker stamps itself onto the page as the ink starts */
+.look-fold.stamping .ask .face { animation: stamp .42s cubic-bezier(.3, 1.5, .5, 1) both; }
+@keyframes stamp { 0% { transform: rotate(-20deg) scale(2.2); opacity: 0; } 60% { transform: rotate(-4deg) scale(.92); opacity: 1; } 100% { transform: rotate(-7deg) scale(1); opacity: 1; } }
+.crumple { display: none; }
+.look-paper .crumple {
+  position: absolute; inset: 0; pointer-events: none; opacity: 0;
+  background: url("paper/crumple.png") center / cover no-repeat;
+}
+.look-crumple .crumple, .look-paper .crumple.show { display: block; }
+
+/* ink: a fountain pen's blue-black, with the faint bleed of ink in paper */
+.look-paper .page { color: var(--ink); text-shadow: 0 0 .7px rgba(30, 44, 82, .55); }
+.look-paper .ask { padding: 2px 16px 8px; gap: 10px; }
+.look-paper .ask .face { width: 34px; height: 34px; transform: rotate(-7deg); filter: drop-shadow(0 1px 1px rgba(80, 50, 20, .35)); background: #fffaf0; padding: 2px; border-radius: 4px; }
+.look-paper .ask .q { font-family: var(--hand); font-weight: 700; font-size: 16px; line-height: 1.3; letter-spacing: 0; }
+
+/* the file: a photo taped onto the page */
+.look-paper .file { background: none; margin: 2px 14px 6px; padding: 4px 0 6px; gap: 13px; border-radius: 0; }
+.look-paper .file .thumb { width: 50px; height: 50px; border-radius: 1px; background: #fff; padding: 3px; transform: rotate(-4deg);
+  box-shadow: 0 2px 4px rgba(70, 45, 15, .28); overflow: visible; }
+.look-paper .file .thumb img { border-radius: 0; }
+.look-paper .file .thumb img.icon { width: 34px; height: 34px; margin: 5px; }
+.look-paper .file .thumb::before { content: ""; position: absolute; left: 10px; top: -7px; width: 30px; height: 12px; transform: rotate(6deg);
+  background: rgba(236, 222, 180, .78); box-shadow: 0 1px 1px rgba(80, 60, 20, .15);
+  clip-path: polygon(0 10%, 8% 0, 16% 12%, 26% 2%, 100% 0, 94% 50%, 100% 100%, 82% 92%, 70% 100%, 0 100%, 6% 55%); }
+.look-paper .file .thumb .count { background: var(--red); font-family: var(--hand); box-shadow: none; }
+.look-paper .file .fname { font-family: var(--hand); font-size: 14.5px; font-weight: 700; }
+.look-paper .file .fsub { font-family: var(--pen); font-size: 13px; color: var(--ink2); text-shadow: none; }
+
+/* "tell me": a line to write on */
+.look-paper .search { margin: 0 16px 6px; }
+.look-paper .search .i { left: 2px; color: var(--ink2); width: 16px; height: 16px; margin-top: -9px; filter: url(#hand); }
+.look-paper .search input { height: 34px; padding: 0 6px 0 26px; border-radius: 0; background: none; font-family: var(--hand); font-size: 14px; color: var(--ink);
+  box-shadow: none !important; }
+.look-paper .search input::placeholder { color: var(--ink3); font-family: var(--pen); font-size: 14px; }
+.look-paper .search .rule { position: absolute; left: 0; right: 0; width: 100%; bottom: 2px; height: 6px; color: var(--ink2); opacity: .55; pointer-events: none; }
+.look-paper .search input:focus ~ .rule { color: var(--ink); opacity: .85; }
+
+/* the quick four: ink circles with a wash of colour inside, like a watercolour dab */
+.look-paper .quick { padding: 4px 10px 6px; gap: 2px; }
+.look-paper .qbtn { gap: 3px; }
+.look-paper .qbtn .circle { position: relative; width: 52px; height: 52px; background: radial-gradient(closest-side, color-mix(in srgb, var(--c) 30%, transparent), color-mix(in srgb, var(--c) 10%, transparent) 70%, transparent);
+  box-shadow: none; color: var(--ink); }
+.look-paper .qbtn .circle .ring { position: absolute; inset: -3px; width: calc(100% + 6px); height: calc(100% + 6px); color: var(--ink); overflow: visible; }
+.look-paper .qbtn .circle .i { width: 24px; height: 24px; filter: url(#hand); }
+.look-paper .qbtn .circle .badge, .look-paper .row .sq .badge { font-family: var(--hand); font-weight: 700; color: var(--ink); letter-spacing: 0; font-size: 12px; }
+.look-paper .qbtn .ql { font-family: var(--hand); font-size: 12.5px; font-weight: 600; color: var(--ink); }
+.look-paper .qbtn:hover .circle, .look-paper .qbtn.kfocus .circle { transform: rotate(-4deg) scale(1.07); }
+
+/* rows: an inked icon, the words in hand, the hint in pencil; hover = an ink underline drawn under it */
+.look-paper .sect { font-family: var(--pen); text-transform: none; letter-spacing: 0; font-size: 14px; font-weight: 400; color: var(--ink2); padding: 6px 12px 0; text-shadow: none; }
+.look-paper .row { height: 36px; padding: 0 10px; gap: 10px; border-radius: 0; background: none !important; }
+.look-paper .row .sq { width: 26px; height: 26px; background: none; box-shadow: none; color: var(--ink); border-radius: 0; }
+.look-paper .row .sq .i { width: 20px; height: 20px; filter: url(#hand); }
+.look-paper .row .lb { font-family: var(--hand); font-size: 14px; }
+.look-paper .row .ht { font-family: var(--pen); font-size: 13px; color: var(--ink2); text-shadow: none; max-width: 130px; }
+.look-paper .row .chev { color: var(--ink2); filter: url(#hand); }
+.look-paper .row .ul { position: absolute; left: 44px; right: 14px; width: calc(100% - 58px); bottom: 3px; height: 8px; color: var(--ink); pointer-events: none; overflow: visible; }
+.look-paper .row .ul { opacity: 0; transition: opacity .12s; }
+.look-paper .row .ul path { stroke-dasharray: 100; stroke-dashoffset: 100; transition: stroke-dashoffset .3s ease-out; }
+.look-paper .row:hover .ul, .look-paper .row.kfocus .ul { opacity: 1; }
+.look-paper .row:hover .ul path, .look-paper .row.kfocus .ul path { stroke-dashoffset: 0; }
+.look-paper .row .sq.bullet .i { width: 18px; height: 18px; filter: none; }
+.look-paper .row:active { transform: translateY(1px); }
+.look-paper .row.danger .lb, .look-paper .row.danger .sq, .look-paper .row.danger .ul { color: var(--red); }
+.look-paper .list .sep { height: 8px; background: none; margin: 4px 14px; color: var(--ink2); opacity: .45; }
+.look-paper .list .sep svg { width: 100%; height: 100%; overflow: visible; display: block; }
+.look-paper .empty { font-family: var(--pen); font-size: 14px; color: var(--ink2); }
+
+/* sub pages turn like a page */
+.look-paper .pages { perspective: 1100px; }
+.look-paper .page { transition: transform .38s var(--ios), opacity .3s ease; transform-origin: 0 50%; }
+.look-paper .page.off-right { transform: rotateY(-62deg) translateX(14px); opacity: 0; }
+.look-paper .page.off-left { transform: translateX(-10%); opacity: 0; }
+.look-paper .bar .back { color: var(--ink); font-family: var(--hand); }
+.look-paper .bar .back .i { filter: url(#hand); }
+.look-paper .bar .back:hover { background: none; text-decoration: underline wavy var(--ink2) 1px; text-underline-offset: 4px; }
+.look-paper .bar .title { font-family: var(--hand); font-weight: 700; font-size: 15.5px; }
+
+/* buttons: words in a hand-drawn box */
+.look-paper .btn { position: relative; background: none; font-family: var(--hand); font-weight: 700; color: var(--ink); height: 36px; }
+.look-paper .btn .box { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; color: currentColor; pointer-events: none; }
+.look-paper .btn.primary { background: color-mix(in srgb, #4a78c9 16%, transparent); color: var(--ink); }
+.look-paper .btn.red { background: color-mix(in srgb, var(--red) 13%, transparent); color: var(--red); }
+.look-paper .btn:hover { filter: none; transform: rotate(-1deg); }
+.look-paper .btn.kfocus { box-shadow: none; transform: rotate(-1deg); }
+.look-paper .btn.kfocus .box path { stroke-width: 2.4; }
+.look-paper .confirm { background: none; padding: 8px 6px 4px; }
+.look-paper .confirm .ct { color: var(--red); font-family: var(--hand); font-size: 13.5px; line-height: 1.35; }
+
+/* rename: the name on a ruled line */
+.look-paper .rename .field { background: none; box-shadow: none; border-radius: 0; font-family: var(--hand); font-size: 15px; color: var(--ink); padding: 0 4px; height: 38px; }
+.look-paper .rename .field::selection { background: var(--wash); color: var(--ink); }
+.look-paper .rename .fieldwrap { position: relative; }
+.look-paper .rename .rule { position: absolute; left: 0; right: 0; width: 100%; bottom: 0; height: 6px; color: var(--ink); opacity: .7; pointer-events: none; }
+.look-paper .rename .note { font-family: var(--pen); font-size: 13px; color: var(--ink2); }
+.look-paper .rename .note.err { color: var(--red); }
+
+/* on paper the ink writing in replaces the glass look's fade-in (else the rows would fade in a second time) */
+.look-paper .home .st, .look-paper.open .home .st { animation: none; }
+.look-paper .btns { gap: 16px; padding: 0 4px; }
+.look-paper .btn .box path { stroke-width: 1.15; }
+
+/* the ink writes itself in, line by line, after the sheet has opened */
+.look-paper.inking .page .st {
+  -webkit-mask-image: linear-gradient(90deg, #000 42%, transparent 58%); -webkit-mask-size: 260% 100%; -webkit-mask-position: 100% 0; -webkit-mask-repeat: no-repeat;
+  animation: inkIn .42s ease-out forwards; animation-delay: calc(var(--n, 0) * 36ms);
+}
+@keyframes inkIn { from { -webkit-mask-position: 100% 0; } to { -webkit-mask-position: 0 0; } }
+.look-paper.inking .page .st .i *, .look-paper.inking .page .st .ring path { stroke-dasharray: 100; stroke-dashoffset: 100; animation: draw .5s ease-out forwards; animation-delay: calc(var(--n, 0) * 36ms + 60ms); }
+@keyframes draw { to { stroke-dashoffset: 0; } }
+.look-paper .page .hidden-ink { opacity: 0; }
+
+/* the job card: a torn scrap */
+.look-paper .page.status { padding: 14px 13px 14px 14px; }
+.look-paper.view-status .card { background-image: url("paper/scrap.png"); }
+.look-paper .status .top { gap: 7px; } .look-paper .status .sq { background: none; width: 30px; height: 34px; color: var(--ink); }
+.look-paper .status .sq .i { width: 26px; height: 26px; filter: url(#hand); }
+.look-paper .status.done .sq { color: #2f7d3a; } .look-paper .status.error .sq, .look-paper .status.error .t2 { color: var(--red); }
+.look-paper .status .t1 { font-family: var(--hand); font-weight: 700; font-size: 14px; }
+.look-paper .status .t2 { font-family: var(--pen); font-size: 13px; color: var(--ink2); text-shadow: none; }
+.look-paper .status .t2 .gain { color: #2f7d3a; }
+.look-paper .status.news li { font-family: var(--pen); font-size: 13px; color: var(--ink2); }
+.look-paper .status.news .sq { color: #2f7d3a; }
+.look-paper .status .ib { color: var(--ink2); }
+.look-paper .status .ib:hover { background: none; color: var(--ink); transform: rotate(-6deg); }
+.look-paper .status .ib .i { filter: url(#hand); }
+.look-paper .status .prog { background: none; height: 10px; margin: 8px 0 0; overflow: visible; }
+.look-paper .status .prog i { display: none; }
+.look-paper .status .prog svg { width: 100%; height: 100%; overflow: visible; display: block; }
+.look-paper .status .prog .track { color: var(--ink3); opacity: .35; }
+.look-paper .status .prog .done-line { color: var(--c, var(--ink)); }
+/* no telling how long (a 7z, a document to PDF): the pen keeps running along its line */
+.look-paper .status .prog.indet .done-line { stroke-dasharray: 24 76; animation: penrun 1.3s linear infinite; }
+@keyframes penrun { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
+.look-paper .status .hint { font-family: var(--pen); font-size: 12.5px; color: var(--ink3); }
+.look-paper .status .sq.pop { animation: none; }
+.look-paper .status .sq.pop .i * { stroke-dasharray: 100; stroke-dashoffset: 100; animation: draw .5s ease-out forwards; }
+
+/* ---------------------------------------------------------------- compact paper: the tabs and chips open on click (hover made
+   the paper glitchy) */
+.look-paper .page { padding: 11px 0 6px; }
+.look-paper .ask { padding: 0 12px 5px; gap: 8px; }
+.look-paper .ask .face { width: 27px; height: 27px; }
+.look-paper .ask .q { font-size: 13.5px; line-height: 1.25; }
+.look-paper .file { margin: 2px 12px 2px; padding: 3px 0 4px; gap: 11px; align-items: flex-start; }
+.look-paper .file .thumb { width: 40px; height: 40px; padding: 2px; }
+.look-paper .file .thumb img.icon { width: 28px; height: 28px; margin: 4px; }
+.look-paper .file .thumb::before { left: 8px; top: -6px; width: 24px; height: 10px; }
+.look-paper .file .fmeta { padding-top: 2px; }
+.look-paper .file .fname { font-size: 13px; }
+.look-paper .file .fsub { font-size: 12px; }
+.look-paper .file .fmore { font-family: var(--pen); font-size: 12px; color: var(--ink3); text-shadow: none; }
+.look-paper .search { margin: 0 12px 2px; }
+.look-paper .search input { height: 30px; font-size: 13px; }
+.look-paper .search input::placeholder { font-size: 13px; }
+.look-paper .quick { padding: 3px 6px 0; }
+.look-paper .qbtn { padding: 4px 2px 2px; }
+.look-paper .qbtn .circle { width: 42px; height: 42px; }
+.look-paper .qbtn .circle .i { width: 20px; height: 20px; }
+.look-paper .qbtn .ql { font-size: 11.5px; }
+.look-paper .qhint { font-family: var(--pen); font-size: 12px; color: var(--ink3); text-shadow: none; height: 18px; }
+.look-paper .qhint.on { color: var(--ink2); }
+/* the tabs: words in ink, an ink underline drawn under the open one; the bin in red ink */
+.look-paper .tray { padding: 0 6px; }
+.look-paper .tabs { gap: 4px; padding: 0 4px 4px; }
+.look-paper .tab { background: none; border-radius: 0; height: 28px; padding: 0 10px 2px; font-family: var(--hand); font-size: 14px; font-weight: 700; color: var(--ink2); }
+.look-paper .tab .chev { width: 12px; height: 12px; filter: url(#hand); }
+.look-paper .tab .ul { position: absolute; left: 6px; right: 6px; width: calc(100% - 12px); bottom: 0; height: 7px; color: var(--ink); opacity: 0; transition: opacity .12s; pointer-events: none; overflow: visible; }
+.look-paper .tab .ul path { stroke-dasharray: 100; stroke-dashoffset: 100; transition: stroke-dashoffset .28s ease-out; }
+.look-paper .tab:hover, .look-paper .tab.on, .look-paper .tab.kfocus { color: var(--ink); background: none; transform: rotate(-1.5deg); }
+.look-paper .tab:hover .ul, .look-paper .tab.on .ul, .look-paper .tab.kfocus .ul { opacity: 1; }
+.look-paper .tab:hover .ul path, .look-paper .tab.on .ul path, .look-paper .tab.kfocus .ul path { stroke-dashoffset: 0; }
+.look-paper .tab.bin { color: var(--red); width: 34px; }
+.look-paper .tab.bin .i { width: 17px; height: 17px; filter: url(#hand); }
+.look-paper .tab.bin .ul { color: var(--red); }
+/* the drawer's rows, smaller; they write themselves in as it opens */
+.look-paper .row { height: 30px; padding: 0 8px; gap: 9px; }
+.look-paper .row .sq { width: 22px; height: 22px; }
+.look-paper .row .sq .i { width: 17px; height: 17px; }
+.look-paper .row .lb { font-size: 13.5px; }
+.look-paper .row .ht { font-size: 12px; max-width: 110px; }
+.look-paper .row .ul { left: 38px; width: calc(100% - 50px); }
+.look-paper .dpane.show > .row, .look-paper .dpane.show > .confirm {
+  -webkit-mask-image: linear-gradient(90deg, #000 42%, transparent 58%); -webkit-mask-size: 260% 100%; -webkit-mask-repeat: no-repeat;
+  -webkit-mask-position: 0 0;                                     /* (written in once done, even while the page's own ink is still running) */
+  animation: inkIn .34s ease-out backwards; animation-delay: calc(var(--n, 0) * 30ms);
+}
+/* in a drawer the name comes first; the pencil hint gives way (so a long name is never cut short) */
+.look-paper .dpane .row .lb, .dpane .row .lb { flex: 1 0 auto; max-width: 72%; }
+.look-paper .dpane .row .ht, .dpane .row .ht { flex: 0 1 auto; min-width: 0; max-width: none; }
+.look-paper .dpane.show > .row .i * { stroke-dasharray: 100; stroke-dashoffset: 100; animation: draw .4s ease-out forwards; animation-delay: calc(var(--n, 0) * 30ms + 40ms); }
+/* a tool's options: little hand-drawn ovals, a dab of colour under the one you point at */
+.look-paper .chips { padding: 0 8px 5px 38px; gap: 4px 5px; }
+.look-paper .chip { background: none; font-family: var(--hand); font-size: 12px; font-weight: 600; color: var(--ink); padding: 0 8px 1px; line-height: 20px;
+  border: 1.3px solid color-mix(in srgb, var(--ink) 72%, transparent); border-radius: 12px 9px 13px 8px / 9px 13px 8px 12px; transform: rotate(var(--r, 0deg)); }
+.look-paper .chip:hover, .look-paper .chip.kfocus { background: var(--wash); transform: rotate(calc(var(--r, 0deg) * -1)) scale(1.06); }
+.look-paper .chips.show .chip { animation: chipInk .28s cubic-bezier(.3, 1.5, .5, 1) backwards; animation-delay: calc(var(--n, 0) * 32ms); }
+@keyframes chipInk { from { opacity: 0; transform: rotate(-12deg) scale(.5); } to { opacity: 1; transform: rotate(var(--r, 0deg)); } }
+.look-paper .page.status { padding: 12px 11px 12px 13px; }

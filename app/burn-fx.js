@@ -21,7 +21,7 @@
   const rnd = (a, b) => a + Math.random() * (b - a);
   const ss = (x) => { x = clamp(x); return x * x * (3 - 2 * x); };
   const mk = (w, h) => { const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h)); return c; };
-  const API = { STYLES, LABELS, start, draw, lastError: null };
+  const API = { STYLES, LABELS, start, draw, warm, lastError: null };
 
   // ---------------------------------------------------------------- noise: one random lattice, read here and by the shaders
   const LAT = new Uint8Array(256 * 256 * 4);
@@ -61,7 +61,7 @@
   };
 
   // ---------------------------------------------------------------- the graphics card (one small WebGL2 context, shared)
-  const G = { cv: null, gl: undefined, progs: {}, noise: null, vao: null };
+  const G = { cv: null, gl: undefined, progs: {}, building: {}, pre: null, noise: null, vao: null };
   function glc() {
     if (G.gl !== undefined) return G.gl;
     G.cv = mk(4, 4);
@@ -100,21 +100,26 @@
     texParams(gl, gl.CLAMP_TO_EDGE);
     return t;
   }
+  // hand a program over to be built, without waiting for it (asking how it went is what waits)
+  function build(gl, key, vs, fs) {
+    if (G.progs[key] !== undefined || G.building[key]) return;
+    const p = gl.createProgram(), sh = [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]].map(([type, src]) => {
+      const s = gl.createShader(type);
+      gl.shaderSource(s, src); gl.compileShader(s); gl.attachShader(p, s);
+      return s;
+    });
+    gl.linkProgram(p);
+    G.building[key] = { p, sh };
+  }
   function prog(gl, key, vs, fs) {
     if (G.progs[key] !== undefined) return G.progs[key];
-    const sh = (type, src) => {
-      const s = gl.createShader(type);
-      gl.shaderSource(s, src); gl.compileShader(s);
-      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) { API.lastError = key + ': ' + gl.getShaderInfoLog(s); console.warn('burn shader', API.lastError); return null; }
-      return s;
-    };
-    const v = sh(gl.VERTEX_SHADER, vs), f = sh(gl.FRAGMENT_SHADER, fs);
-    let p = null;
-    if (v && f) {
-      p = gl.createProgram();
-      gl.attachShader(p, v); gl.attachShader(p, f); gl.linkProgram(p);
-      if (!gl.getProgramParameter(p, gl.LINK_STATUS)) { API.lastError = key + ' link: ' + gl.getProgramInfoLog(p); console.warn('burn shader', API.lastError); p = null; }
+    build(gl, key, vs, fs);
+    let p = G.building[key].p;
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+      API.lastError = key + ': ' + (G.building[key].sh.map((s) => gl.getShaderInfoLog(s)).join(' ').trim() || gl.getProgramInfoLog(p));
+      console.warn('burn shader', API.lastError); p = null;
     }
+    delete G.building[key];
     if (p) {
       p.u = {};
       const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
@@ -256,7 +261,7 @@ void main(){
     B.F = field(shot, B.impact, 2, { up: 0.62, down: 1.25, noise: 280, scale: 165 });
     B.reg = { x: shot.x - 40, y: shot.y - 120, w: shot.w + 80, h: shot.h + 150 };
     B.cw = Math.round(B.reg.w * B.dpr); B.ch = Math.round(B.reg.h * B.dpr);
-    B.tex = [texImage(gl, shot.img), texField(gl, B.F)];
+    B.tex = [takePre(gl, shot.img), texField(gl, B.F)];
     B.prog = p;
     // what it throws off, picked now and let go as the line reaches each spot
     const sp = [], F = B.F;
@@ -556,10 +561,10 @@ void main(){
     const pq = gl && prog(gl, 'dustq', QUAD_VS, DUST_QFS), pp = gl && prog(gl, 'dustp', DUST_VS, DUST_PFS);
     if (!pq || !pp) return false;
     const { shot } = B, wx = B.env.dir || 1;
-    B.F = field(shot, B.impact, 2, { up: 1, down: 1, noise: 340, scale: 150 });
+    B.F = field(shot, B.impact, 4, { up: 1, down: 1, noise: 340, scale: 150 });   // (every 4 pixels: the grains are finer than that by themselves)
     B.reg = { x: shot.x - (wx > 0 ? 60 : 380), y: shot.y - 300, w: shot.w + 440, h: shot.h + 460 };
     B.cw = Math.round(B.reg.w * B.dpr); B.ch = Math.round(B.reg.h * B.dpr);
-    B.tex = [texImage(gl, shot.img), texField(gl, B.F)];
+    B.tex = [takePre(gl, shot.img), texField(gl, B.F)];
     B.pq = pq; B.pp = pp; B.blk = 2;
     B.bx = Math.ceil(shot.w * B.dpr / B.blk); B.by = Math.ceil(shot.h * B.dpr / B.blk);
     const wl = Math.hypot(1, 0.45); B.wind = [wx / wl, -0.45 / wl];
@@ -774,6 +779,27 @@ void main(){
         src.connect(g); g.connect(out); src.start(t);
       }
     } catch (e) { /* a sound is never worth stopping him */ }
+  }
+
+  // ---------------------------------------------------------------- ahead of time
+  // The first burn used to stop everything for a sixth of a second just as the bolt hit: the graphics card's programs
+  // were built then, and the window's picture sent to it. Asked ahead (as he powers up; as the picture comes), it is ready.
+  function warm(style, img) {
+    if (!STARTS[style]) style = 'dust';
+    if (style !== 'dust' && style !== 'fire') return;
+    try {
+      const gl = glc();
+      if (!gl) return;
+      const get = img ? prog : build;                                    // (the picture comes a second after the first ask: they are built by then)
+      if (style === 'dust') { get(gl, 'dustq', QUAD_VS, DUST_QFS); get(gl, 'dustp', DUST_VS, DUST_PFS); } else get(gl, 'fire', QUAD_VS, FIRE_FS);
+      gl.flush();                                                         // (sent off now, not with the first drawing)
+      if (img) { if (G.pre) gl.deleteTexture(G.pre.t); G.pre = { img, t: texImage(gl, img) }; }
+    } catch (e) { API.lastError = 'warm: ' + (e && e.message); }
+  }
+  function takePre(gl, img) {                                            // the picture, if it is on the card already
+    if (!G.pre || G.pre.img !== img) return texImage(gl, img);
+    const t = G.pre.t; G.pre = null;
+    return t;
   }
 
   // ---------------------------------------------------------------- one burn

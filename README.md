@@ -9,7 +9,7 @@ your windows, follows your mouse, and gets angry if you keep bothering him.
 
 <p align="center">
   <a href="https://github.com/Ahmed-Al-Araimi/khalfan/releases/latest/download/Khalfan-Setup.exe"><b>Download Khalfan for Windows</b></a><br>
-  <sub>Version 1.2.0 · Windows 10 or 11 · about 100 MB</sub>
+  <sub>Version 1.3.0 · Windows 10 or 11 · about 115 MB</sub>
 </p>
 
 ## Install
@@ -20,9 +20,21 @@ your windows, follows your mouse, and gets angry if you keep bothering him.
    Windows doesn't know him yet.
 
 That's it. **He updates himself:** when a new version comes out, he downloads it quietly and is back a few
-seconds later with the new tricks. What changed each time is in [CHANGELOG.md](CHANGELOG.md).
+seconds later with the new tricks, and a small paper note from him says what is new. He waits until he is not busy. To
+look for one yourself: tray icon, **Look for updates**. What changed each time is in [CHANGELOG.md](CHANGELOG.md).
 
 ## What he does
+
+**Hand him a file.** Drop a file (or a few, or a folder) on him, or pick them in Explorer, right-click, **Send to**,
+**Khalfan**. He catches it in his kumma and a little letter pops out: "What do you want me to do with it?"
+
+- **Zip** and **unzip** (.zip)
+- **Make a PDF** from photos, PDFs, text, Markdown or a web page, or merge PDFs into one
+- **Photos:** a smaller copy, JPG, PNG or WebP, 1920 or 1080 px, square for Instagram, or without its location data
+- **Rename**, **copy path**, **show in folder**, **open**, **move to the Recycle Bin**
+
+Or type it: "zip", "pdf", "shrink", "rename beach day". He works on it, cheers when it's done, and you can drag
+the little result card anywhere (WhatsApp, a browser upload, a folder) to take the new file with you.
 
 **Pick him up and throw him.** Grab him with your mouse, swing him around, toss him onto a window. He bounces and
 complains.
@@ -44,8 +56,10 @@ He also naps, sits on window edges, hangs off them and climbs back up, and talks
 ## What he never does
 
 - He never clicks, types, or moves your mouse.
-- He never opens, changes, moves or deletes your files.
-- He sends nothing about you anywhere. He only checks this page for new versions and loads his font (Alexandria)
+- He only touches a file when you hand it to him and pick what to do. Everything he makes is a **new file next to
+  the original** (or in your Downloads folder when that folder can't be written to); he never overwrites anything. Rename and the Recycle Bin happen only when you pick them (the bin
+  asks once more, and you can restore from it).
+- Your files never leave your PC. He sends nothing about you anywhere. He only checks this page for new versions and loads his font (Alexandria)
   from Google Fonts.
 
 ## Controls

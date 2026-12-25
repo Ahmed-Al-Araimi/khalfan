@@ -53,18 +53,24 @@ function findListView() {
   return 0;
 }
 
+// Explorer did not answer in time (busy, or stuck): the reading stops there. A fifth of a second for every icon held his
+// whole program up for seconds, and with it the net that lets your clicks through
+let stuck = false;
 function send(hwnd, msg, wParam, lParam) {
   const out = [0];
-  if (!SendMessageTimeoutW(hwnd, msg, wParam, lParam, SMTO_ABORTIFHUNG, 200, out)) return null;
+  if (!SendMessageTimeoutW(hwnd, msg, wParam, lParam, SMTO_ABORTIFHUNG, 200, out)) { stuck = true; return null; }
   return out[0];
 }
 
 /* Every icon on the desktop: [{i, icon: {left, top, right, bottom}, label: {...}}] in physical screen pixels,
- * or null when the desktop's icons are hidden or Explorer could not be read. */
+ * null when the desktop's icons are hidden or cannot be read, or undefined when Explorer was too busy to answer (nothing
+ * is known then: what it said last still holds). */
 function listIcons() {
   const lv = findListView();
   if (!lv || !IsWindowVisible(lv)) return null;
+  stuck = false;
   const n = send(lv, LVM_GETITEMCOUNT, 0, 0);
+  if (stuck) return undefined;
   if (n == null || n <= 0 || n > 400) return n === 0 ? [] : null;
   const pid = [0];
   GetWindowThreadProcessId(lv, pid);
@@ -98,9 +104,12 @@ function listIcons() {
     };
     for (let i = 0; i < n; i++) {
       const icon = rectOf(i, LVIR_ICON);
+      if (stuck) return undefined;
       if (!icon || icon.right <= icon.left) continue;
       const label = rectOf(i, LVIR_LABEL);
-      out.push({ i, icon, label, name: textOf(i) });
+      const name = stuck ? '' : textOf(i);
+      if (stuck || !label) return undefined;                          // (or the icon went half way through)
+      out.push({ i, icon, label, name });
     }
   } finally {
     if (mem) VirtualFreeEx(ph, mem, 0, MEM_RELEASE);
@@ -114,10 +123,11 @@ const LVM_GETITEMSTATE = 0x102C, LVIS_SELECTED = 0x0002;
 function selectedNames() {
   const lv = findListView();
   if (!lv || !IsWindowVisible(lv)) return [];
+  stuck = false;
   const n = send(lv, LVM_GETITEMCOUNT, 0, 0);
   if (!n || n <= 0 || n > 400) return [];
   const sel = [];
-  for (let i = 0; i < n; i++) { const st = send(lv, LVM_GETITEMSTATE, i, LVIS_SELECTED); if (st != null && (st & LVIS_SELECTED)) sel.push(i); }
+  for (let i = 0; i < n; i++) { const st = send(lv, LVM_GETITEMSTATE, i, LVIS_SELECTED); if (stuck) return []; if (st != null && (st & LVIS_SELECTED)) sel.push(i); }
   if (!sel.length) return [];
   const pid = [0];
   GetWindowThreadProcessId(lv, pid);
@@ -135,6 +145,7 @@ function selectedNames() {
       buf.writeBigUInt64LE(BigInt(mem) + BigInt(LVITEM_SIZE), 24); buf.writeInt32LE(TEXT_MAX, 32);
       if (!WriteProcessMemory(ph, mem, buf, SIZE, got)) continue;
       const len = send(lv, LVM_GETITEMTEXTW, i, mem);
+      if (stuck) break;
       if (!len || !ReadProcessMemory(ph, mem, buf, SIZE, got)) continue;
       out.push(buf.toString('utf16le', LVITEM_SIZE, LVITEM_SIZE + Math.min(len, TEXT_MAX) * 2));
     }
